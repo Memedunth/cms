@@ -284,3 +284,25 @@ test("a drag in progress leaves no window listener behind when the view unmounts
     expect(removed.some(([what, fn]) => what === type && fn === listener)).toBe(true);
   }
 });
+
+test("the actions menu includes Open in… on wide screens for rows with a list panel, and omits it for other rows", async () => {
+  const { router } = renderTree({
+    root: {
+      item: HOME,
+      children: {
+        items: [ABOUT, { ...SERVICES, children_panel: "news" }],
+        total: 2,
+      },
+    },
+  });
+
+  // Wide viewport: the inline link is rendered beside the row, and the actions menu still offers it.
+  const openIn = await menuItem("Services", "Open in News");
+  await userEvent.setup().click(openIn);
+  expect(router.navigations.at(-1)?.to).toBe("/admin/sites/demo-en/panels/news");
+
+  // Rows without a child list panel do not have the item.
+  await userEvent.setup().click(screen.getByRole("button", { name: "Actions for About us" }));
+  const aboutMenu = await screen.findByRole("menu", { name: "Actions for About us" });
+  expect(within(aboutMenu).queryByRole("menuitem", { name: /^Open in/ })).toBeNull();
+});
