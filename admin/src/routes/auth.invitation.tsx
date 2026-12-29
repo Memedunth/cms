@@ -23,6 +23,7 @@ const NO_ERRORS: PairErrors = { password: null, confirm: null };
 
 type State =
   | { kind: "checking" }
+  | { kind: "retrying" }
   | { kind: "pending"; email: string }
   | { kind: "expired" }
   | { kind: "unchecked" };
@@ -41,10 +42,11 @@ export default function View() {
   const [state, setState] = useState<State>(
     token === null ? { kind: "expired" } : { kind: "checking" },
   );
+  const unchecked = state.kind === "unchecked" || state.kind === "retrying";
   const title =
     state.kind === "expired"
       ? t("auth.invite.expiredTitle")
-      : state.kind === "unchecked"
+      : unchecked
         ? t("auth.link.uncheckedTitle")
         : t("auth.invite.title", { app: appName() });
   useDocumentTitle(title);
@@ -53,8 +55,8 @@ export default function View() {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // The check runs whenever the state is `checking`: on mount, and again after "Try again".
-  const checking = state.kind === "checking";
+  // The check runs on mount (`checking`) and again after "Try again" (`retrying`).
+  const checking = state.kind === "checking" || state.kind === "retrying";
   useEffect(() => {
     if (token === null || !checking) return undefined;
     let active = true;
@@ -108,11 +110,12 @@ export default function View() {
       </AuthCard>
     );
   }
-  if (state.kind === "unchecked") {
+  if (unchecked) {
     return (
       <LinkNotChecked
+        busy={state.kind === "retrying"}
         onRetry={() => {
-          setState({ kind: "checking" });
+          setState({ kind: "retrying" });
         }}
       />
     );
