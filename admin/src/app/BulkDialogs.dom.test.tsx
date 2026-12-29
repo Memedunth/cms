@@ -82,6 +82,52 @@ test("the bulk Delete skips a row whose subtree is in use, and its toast counts 
   expect(router.navigations.at(-1)?.to).toBe("/admin/trash");
 });
 
+test("the bulk Delete counts one page referencing an item twice as 1 place, matching the single-item dialog", async () => {
+  const { data } = renderDialog([HELLO, NOTES], {
+    leaf_delete_check: (input) =>
+      (input as { leaf: string }).leaf === NOTES.leaf
+        ? Promise.resolve({
+            child_count: 0,
+            blocking: [
+              {
+                leaf: "leaf-home",
+                site: "demo-en",
+                site_group: "demo",
+                content_type: "page",
+                title: "Home",
+                path: null,
+                status: "published",
+                paths: [
+                  {
+                    field_path: "hero.link",
+                    schema_path: "hero.link",
+                    target: { kind: "leaf", id: NOTES.leaf },
+                    in_draft: true,
+                    in_live: true,
+                  },
+                  {
+                    field_path: "body.0.link",
+                    schema_path: "body.link",
+                    target: { kind: "leaf", id: NOTES.leaf },
+                    in_draft: true,
+                    in_live: true,
+                  },
+                ],
+              },
+            ],
+            total: 1,
+          })
+        : free(),
+    leaf_delete: () => Promise.resolve({}),
+  });
+  const dialog = await screen.findByRole("alertdialog", { name: "Move 2 items to the trash?" });
+  expect(await within(dialog).findByText("Can't delete: used in 1 place")).toBeTruthy();
+
+  await userEvent.setup().click(within(dialog).getByRole("button", { name: "Move to trash" }));
+  expect(await screen.findByText("Moved 1 item to the trash.")).toBeTruthy();
+  expect(deletes(data)).toEqual([HELLO.leaf]);
+});
+
 test("a failed delete check in the bulk Delete is unknown, never unused: Move to trash stays disabled until Try again reads it", async () => {
   let notes = 0;
   const { data } = renderDialog([HELLO, NOTES], {

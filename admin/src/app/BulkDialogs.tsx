@@ -281,15 +281,9 @@ export function BulkTrashDialog({
         if (held !== undefined && (typeof held === "number" || !held.retry)) continue;
         try {
           const check = await data.read("leaf_delete_check", { leaf: row.leaf });
-          // `total` also counts the usages in leaves the user may not view, which `blocking`
-          // leaves out: a row with any usage is skipped.
-          counts.set(
-            row.leaf,
-            Math.max(
-              check.total,
-              check.blocking.reduce((total, usage) => total + usage.paths.length, 0),
-            ),
-          );
+          // `total` counts every place referencing the item, including those the user may not
+          // view (omitted from `blocking`), matching the single-item delete dialog.
+          counts.set(row.leaf, check.total);
         } catch (error) {
           errors.push(error);
           counts.set(row.leaf, readFailure(error));
