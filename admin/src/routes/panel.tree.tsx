@@ -454,8 +454,7 @@ export default function View({ props }: ViewProps) {
         },
       },
     ];
-    // A phone has no room for the link in the row.
-    const childPanel = phone ? childPanelOf(row) : null;
+    const childPanel = childPanelOf(row);
     if (childPanel !== null) {
       items.push({
         label: childPanel.text,
