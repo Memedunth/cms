@@ -103,6 +103,10 @@ fn blocks(state: &State<'_, '_>, value: Value) -> Result<Value, Error> {
         };
         let view = format!("blocks.{block_type}");
         let template = state.env().get_template(&view).map_err(|error| {
+            // Any other error, such as a syntax error, already says what is wrong with the view.
+            if error.kind() != ErrorKind::TemplateNotFound {
+                return error;
+            }
             Error::new(
                 ErrorKind::TemplateNotFound,
                 format!("oxleaf_blocks: the view `{view}` of the block `{block_type}` is missing"),

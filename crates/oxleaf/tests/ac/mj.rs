@@ -185,17 +185,48 @@ async fn ac_mj_04_a_missing_page_view_stops_the_boot() {
 
 #[laravel::test]
 async fn ac_mj_05_a_missing_block_view_fails_only_the_page_that_has_the_block() {
+    let reports = crate::action::Reports::default();
     let app = delivery_mini::with_renderer(minijinja::renderer())
         .views(&mini_templates_without("blocks/quote.html"))
+        .errors(reports.record())
         .build()
         .await;
     delivery_mini::content(&app).await;
+    reports.take();
 
     let hello = get(&app, "mini-en", "/hello").await;
     let home = get(&app, "mini-en", "/").await;
 
     assert_eq!(hello.status, 500, "{}", hello.text());
     assert_eq!(home.status, 200, "{}", home.text());
+    let reported = reports.take();
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    assert!(
+        reported[0].contains("the view `blocks.quote` of the block `quote` is missing"),
+        "{reported:?}"
+    );
+}
+
+#[laravel::test]
+async fn ac_mj_23_a_block_view_with_a_syntax_error_reports_its_own_file_and_line() {
+    // `{% if %}` has no condition: a syntax error on line 2.
+    let reports = crate::action::Reports::default();
+    let app = mini(None)
+        .views(&[("blocks/quote.html", "<blockquote>\n{% if %}</blockquote>")])
+        .errors(reports.record())
+        .build()
+        .await;
+    delivery_mini::content(&app).await;
+    reports.take();
+
+    let response = get(&app, "mini-en", "/hello").await;
+
+    assert_eq!(response.status, 500, "{}", response.text());
+    let reported = reports.take();
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    assert!(reported[0].contains("syntax error"), "{reported:?}");
+    assert!(reported[0].contains("blocks/quote.html:2"), "{reported:?}");
+    assert!(!reported[0].contains("is missing"), "{reported:?}");
 }
 
 #[laravel::test]
