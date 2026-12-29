@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { createDataStub } from "../../tests/stubs/data";
@@ -19,21 +19,43 @@ afterEach(() => {
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
 });
 
-/** A check that rejects with `failure` the first time and answers `answer` after that. */
-function failingOnce(failure: AdminError, answer: unknown) {
+/** A check that rejects with `failure` twice and answers `answer` after that. */
+function failingTwice(failure: AdminError, answer: unknown) {
   let calls = 0;
   return {
     calls: () => calls,
-    check: () => {
+    check: async () => {
       calls += 1;
-      return calls === 1 ? Promise.reject(failure) : Promise.resolve(answer);
+      const call = calls;
+      // Two frames, in which the browser takes the focus off the disabled button.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (call <= 2) throw failure;
+      return answer;
     },
   };
 }
 
-test("a rejected reset check says the link was not checked, not the invalid-link message; Try again checks again", async () => {
+/** Presses "Try again" twice: the first retry fails and keeps the focus, the second answers. */
+async function retryTwice() {
+  const retry = screen.getByRole("button", { name: t("common.tryAgain") });
+  retry.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(retry.getAttribute("aria-busy")).toBe("true");
+  expect(screen.getByText(t("auth.link.uncheckedTitle"))).toBeDefined();
+  await waitFor(() => {
+    expect(retry.getAttribute("aria-busy")).toBeNull();
+    expect(document.activeElement).toBe(retry);
+  });
+
+  await userEvent.keyboard("{Enter}");
+  const password = await screen.findByLabelText(t("auth.reset.newPassword"));
+  expect(document.activeElement).toBe(password);
+}
+
+test("a rejected reset check says the link was not checked, not the invalid-link message; Try again checks again and keeps the focus", async () => {
   window.history.replaceState(null, "", "#reset-token");
-  const stub = failingOnce(new AdminError("internal", 500, "boom"), { token_state: "pending" });
+  const stub = failingTwice(new AdminError("internal", 500, "boom"), { token_state: "pending" });
   render(
     <FormProviders
       data={createDataStub({ password_reset_check: stub.check })}
@@ -47,16 +69,15 @@ test("a rejected reset check says the link was not checked, not the invalid-link
   expect(screen.queryByText(t("auth.reset.invalid"))).toBeNull();
   expect(screen.queryByText(t("auth.reset.requestNew"))).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
+  await retryTwice();
 
-  expect(await screen.findByLabelText(t("auth.reset.newPassword"))).toBeDefined();
   expect(screen.queryByText(t("auth.link.uncheckedTitle"))).toBeNull();
-  expect(stub.calls()).toBe(2);
+  expect(stub.calls()).toBe(3);
 });
 
-test("a rejected invitation check says the link was not checked, not the expired message; Try again checks again", async () => {
+test("a rejected invitation check says the link was not checked, not the expired message; Try again checks again and keeps the focus", async () => {
   window.history.replaceState(null, "", "#invite-token");
-  const stub = failingOnce(new AdminError("network", 0, "offline"), {
+  const stub = failingTwice(new AdminError("network", 0, "offline"), {
     token_state: "pending",
     email: "ivy@oxleaf.test",
   });
@@ -72,11 +93,9 @@ test("a rejected invitation check says the link was not checked, not the expired
   expect(await screen.findByText(t("auth.link.uncheckedTitle"))).toBeDefined();
   expect(screen.queryByText(t("auth.invite.expired"))).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
+  await retryTwice();
 
-  expect(
-    await screen.findByText(t("auth.invite.text", { email: "ivy@oxleaf.test" })),
-  ).toBeDefined();
+  expect(screen.getByText(t("auth.invite.text", { email: "ivy@oxleaf.test" }))).toBeDefined();
   expect(screen.queryByText(t("auth.link.uncheckedTitle"))).toBeNull();
-  expect(stub.calls()).toBe(2);
+  expect(stub.calls()).toBe(3);
 });

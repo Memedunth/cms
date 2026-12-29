@@ -27,13 +27,14 @@ const NO_ERRORS: PairErrors = { password: null, confirm: null };
 export default function View() {
   const data = useData();
   const [token] = useState(() => fragmentToken());
-  const [state, setState] = useState<"checking" | "pending" | "invalid" | "unchecked">(
+  const [state, setState] = useState<"checking" | "retrying" | "pending" | "invalid" | "unchecked">(
     token === null ? "invalid" : "checking",
   );
+  const unchecked = state === "unchecked" || state === "retrying";
   const title =
     state === "invalid"
       ? t("auth.reset.expiredTitle")
-      : state === "unchecked"
+      : unchecked
         ? t("auth.link.uncheckedTitle")
         : t("auth.reset.title");
   useDocumentTitle(title);
@@ -42,8 +43,8 @@ export default function View() {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // The check runs whenever the state is `checking`: on mount, and again after "Try again".
-  const checking = state === "checking";
+  // The check runs on mount (`checking`) and again after "Try again" (`retrying`).
+  const checking = state === "checking" || state === "retrying";
   useEffect(() => {
     if (token === null || !checking) return undefined;
     let active = true;
@@ -93,11 +94,12 @@ export default function View() {
       </AuthCard>
     );
   }
-  if (state === "unchecked") {
+  if (unchecked) {
     return (
       <LinkNotChecked
+        busy={state === "retrying"}
         onRetry={() => {
-          setState("checking");
+          setState("retrying");
         }}
       />
     );

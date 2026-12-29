@@ -1,7 +1,7 @@
 // What the sign-in screens share: the token of the URL fragment, the password rules the browser
 // checks before it sends anything, and the mapping of the server's problems to the fields.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminError, fieldProblems } from "../data/errors";
 import { t, tMessage } from "../i18n";
 import { AUTH_BUTTON, AuthCard } from "../ui/AuthCard";
@@ -93,15 +93,27 @@ export function PasswordPair({
   );
 }
 
-/** The card of a link whose check failed: nobody knows yet whether it still works. */
-export function LinkNotChecked({ onRetry }: { onRetry: () => void }) {
+/**
+ * The card of a link whose check failed: nobody knows yet whether it still works. It stays in place
+ * while the check runs again.
+ */
+export function LinkNotChecked({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const retried = useRef(false);
+
+  // The browser takes the focus off a disabled button, so give it back when the retry fails.
+  useEffect(() => {
+    if (busy) retried.current = true;
+    else if (retried.current) button.current?.focus();
+  }, [busy]);
+
   return (
     <AuthCard
       title={t("auth.link.uncheckedTitle")}
       text={t("auth.link.unchecked")}
       textRole="alert"
     >
-      <Button variant="primary" className={AUTH_BUTTON} onClick={onRetry}>
+      <Button ref={button} variant="primary" busy={busy} className={AUTH_BUTTON} onClick={onRetry}>
         {t("common.tryAgain")}
       </Button>
     </AuthCard>
