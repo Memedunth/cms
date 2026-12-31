@@ -40,7 +40,6 @@ type Usages = ReadAssetUsagesOutput.Root;
 
 type BlockedUsages =
   | { kind: "initial" }
-  | { kind: "loading" }
   | { kind: "loaded"; usages: Usages }
   | { kind: "failed"; failure: ReadFailure };
 
@@ -227,6 +226,7 @@ function Detail({
   const [busy, setBusy] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const retryingBlocked = useRef(false);
   const blockedUsages =
     blockedState.kind === "initial"
       ? usages
@@ -234,16 +234,22 @@ function Detail({
         ? blockedState.usages
         : null;
 
-  const loadBlockedUsages = async () => {
-    setBlockedState({ kind: "loading" });
+  const loadBlockedUsages = async (retrying = false) => {
+    if (retrying && retryingBlocked.current) return;
+    retryingBlocked.current = true;
     try {
       setBlockedState({
         kind: "loaded",
         usages: await data.read("asset_usages", { asset: asset.id }),
       });
+      if (retrying) closeRef.current?.focus();
     } catch (error) {
-      setBlockedState({ kind: "failed", failure: readFailure(error) });
+      const failure = readFailure(error);
+      setBlockedState({ kind: "failed", failure });
       afterReadFailure(data, sessionStore, error);
+      if (retrying && !failure.retry) closeRef.current?.focus();
+    } finally {
+      retryingBlocked.current = false;
     }
   };
 
@@ -505,17 +511,15 @@ function Detail({
         }
         initialFocus={closeRef}
         body={
-          blockedUsages !== null ? (
-            <UsedIn usages={blockedUsages} />
-          ) : blockedState.kind === "failed" ? (
+          blockedState.kind === "failed" ? (
             <ReadFailureAlert
               failure={blockedState.failure}
               onRetry={() => {
-                void loadBlockedUsages();
+                void loadBlockedUsages(true);
               }}
             />
           ) : (
-            <p aria-busy="true" />
+            <UsedIn usages={blockedState.kind === "loaded" ? blockedState.usages : usages} />
           )
         }
       >
